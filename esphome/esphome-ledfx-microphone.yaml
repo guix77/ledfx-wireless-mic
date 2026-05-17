@@ -1,0 +1,86 @@
+substitutions:
+  ledfx_ip: "192.168.1.XX"
+
+esphome:
+  name: esphome-ledfx-microphone
+  friendly_name: LedFx microphone
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+    advanced:
+      minimum_chip_revision: "3.0"
+      sram1_as_iram: true
+
+logger:
+  level: INFO
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+external_components:
+  - source:
+      type: local
+      path: components
+
+number:
+  - platform: template
+    id: sound_threshold
+    name: "Sound threshold"
+    unit_of_measurement: dB
+    min_value: -80
+    max_value: 0
+    step: 1
+    initial_value: -40
+    restore_value: true
+    optimistic: true
+
+  - platform: template
+    id: sound_on_delay
+    name: "Sound ON delay"
+    unit_of_measurement: s
+    min_value: 0
+    max_value: 10
+    step: 0.5
+    initial_value: 1
+    restore_value: true
+    optimistic: true
+
+  - platform: template
+    id: sound_off_delay
+    name: "Sound OFF delay"
+    unit_of_measurement: s
+    min_value: 0
+    max_value: 30
+    step: 1
+    initial_value: 5
+    restore_value: true
+    optimistic: true
+
+binary_sensor:
+  - platform: template
+    id: sound_detected
+    name: "Sound detected"
+
+i2s_mic_stream_sensor:
+  sck_pin: 21
+  ws_pin: 5
+  sd_pin: 26
+  target_ip: ${ledfx_ip}
+  target_port: 12345
+  sample_rate: 48000
+  buffer_size: 1024
+  sound_threshold_id: sound_threshold
+  sound_on_delay_id: sound_on_delay
+  sound_off_delay_id: sound_off_delay
+  sound_detected_id: sound_detected

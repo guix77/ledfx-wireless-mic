@@ -57,22 +57,26 @@ broken on ESP32 with esp-idf.
 ## Repository structure
 
 ```
-components/
-└── i2s_udp_stream/     # ESPHome external component
-    ├── __init__.py
-    ├── i2s_udp_stream.h
-    └── i2s_udp_stream.cpp
+esphome/
+├── components/
+│   └── i2s_mic_stream_sensor/     # ESPHome external component
+│       ├── __init__.py
+│       ├── i2s_mic_stream_sensor.h
+│       └── i2s_mic_stream_sensor.cpp
+└── esphome-ledfx-microphone.yaml
 
-ledfx-audio-bridge/
-└── images/
-    └── Dockerfile      # Alpine + pulseaudio-utils + socat
+docker/
+├── ledfx-audio-bridge/
+│   └── images/
+│       └── Dockerfile      # Alpine + pulseaudio-utils + socat
+└── docker-compose.yml
 ```
 
 ---
 
 ## ESP32 setup
 
-### 1. Clone or copy `components/` next to your ESPHome YAML
+### 1. Clone or copy `esphome/components/` next to your ESPHome YAML
 
 ### 2. ESPHome YAML
 
@@ -109,7 +113,7 @@ external_components:
       type: local
       path: components
 
-i2s_udp_stream:
+i2s_mic_stream_sensor:
   sck_pin: 21
   ws_pin: 5
   sd_pin: 26
@@ -135,8 +139,8 @@ container receives UDP from the ESP32 and pipes it into that socket using
 ### 1. Create the pulse directory with correct ownership
 
 ```bash
-mkdir -p ./ledfx/volumes/pulse
-sudo chown -R 1000:1000 ./ledfx/volumes/pulse
+mkdir -p ./docker/ledfx/volumes/pulse
+sudo chown -R 1000:1000 ./docker/ledfx/volumes/pulse
 ```
 
 ### 2. `docker-compose.yml`
@@ -181,6 +185,7 @@ services:
 ### 3. Build and start
 
 ```bash
+cd docker
 docker compose build ledfx-audio-bridge
 docker compose up -d ledfx ledfx-audio-bridge
 ```
