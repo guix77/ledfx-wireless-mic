@@ -168,6 +168,12 @@ services:
       - sh
       - -c
       - "until [ -S /run/pulse/pulseaudio.socket ]; do sleep 1; done && socat UDP-LISTEN:12345,fork STDOUT | pacat --format=s32le --rate=48000 --channels=1 --latency-msec=50"
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep socat > /dev/null && pgrep pacat > /dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     depends_on:
       - ledfx
 ```
