@@ -1,0 +1,40 @@
+substitutions:
+  ledfx_ip: "192.168.1.XX"
+
+esphome:
+  name: esphome-ledfx-microphone
+  friendly_name: LedFx microphone
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+external_components:
+  - source:
+      type: local
+      path: components
+
+i2s_udp_stream:
+  sck_pin: 21
+  ws_pin: 5
+  sd_pin: 26
+  target_ip: ${ledfx_ip}
+  target_port: 12345
+  sample_rate: 48000
+  buffer_size: 1024
