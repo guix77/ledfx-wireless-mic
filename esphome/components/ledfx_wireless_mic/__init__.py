@@ -4,11 +4,11 @@ from esphome.const import CONF_ID
 from esphome.components.esp32 import include_builtin_idf_component
 from esphome.components import number, binary_sensor
 
-i2s_mic_stream_sensor_ns = cg.esphome_ns.namespace("i2s_mic_stream_sensor")
-I2SMicStreamSensor = i2s_mic_stream_sensor_ns.class_("I2SMicStreamSensor", cg.Component)
+ledfx_wireless_mic_ns = cg.esphome_ns.namespace("ledfx_wireless_mic")
+LedFxWirelessMic = ledfx_wireless_mic_ns.class_("LedFxWirelessMic", cg.Component)
 
 CONFIG_SCHEMA = cv.Schema({
-    cv.GenerateID(): cv.declare_id(I2SMicStreamSensor),
+    cv.GenerateID(): cv.declare_id(LedFxWirelessMic),
     cv.Required("sck_pin"):                          cv.positive_int,
     cv.Required("ws_pin"):                           cv.positive_int,
     cv.Required("sd_pin"):                           cv.positive_int,

@@ -59,14 +59,14 @@ broken on ESP32 with esp-idf.
 ```
 esphome/
 ├── components/
-│   └── i2s_mic_stream_sensor/     # ESPHome external component
+│   └── ledfx_wireless_mic/     # ESPHome external component
 │       ├── __init__.py
-│       ├── i2s_mic_stream_sensor.h
-│       └── i2s_mic_stream_sensor.cpp
-└── esphome-ledfx-microphone.yaml
+│       ├── ledfx_wireless_mic.h
+│       └── ledfx_wireless_mic.cpp
+└── ledfx-wireless-mic.yaml
 
 docker/
-├── ledfx-audio-bridge/
+├── ledfx-wireless-mic-bridge/
 │   └── images/
 │       └── Dockerfile      # Alpine + pulseaudio-utils + socat
 └── docker-compose.yml
@@ -113,7 +113,7 @@ external_components:
       type: local
       path: components
 
-i2s_mic_stream_sensor:
+ledfx_wireless_mic:
   sck_pin: 21
   ws_pin: 5
   sd_pin: 26
@@ -128,7 +128,7 @@ i2s_mic_stream_sensor:
 ## Server setup
 
 LedFx runs its own internal PulseAudio daemon and exposes the socket at
-`/home/ledfx/.config/pulse/pulseaudio.socket`. The `ledfx-audio-bridge`
+`/home/ledfx/.config/pulse/pulseaudio.socket`. The `ledfx-wireless-mic-bridge`
 container receives UDP from the ESP32 and pipes it into that socket using
 `socat | pacat`.
 
@@ -158,10 +158,10 @@ services:
       - ./ledfx/volumes/pulse:/home/ledfx/.config/pulse
       - ./ledfx/volumes/ledfx-config:/home/ledfx/ledfx-config
 
-  ledfx-audio-bridge:
+  ledfx-wireless-mic-bridge:
     build:
-      context: ./ledfx-audio-bridge/images
-    container_name: ledfx-audio-bridge
+      context: ./ledfx-wireless-mic-bridge/images
+    container_name: ledfx-wireless-mic-bridge
     restart: unless-stopped
     network_mode: host
     volumes:
@@ -186,8 +186,8 @@ services:
 
 ```bash
 cd docker
-docker compose build ledfx-audio-bridge
-docker compose up -d ledfx ledfx-audio-bridge
+docker compose build ledfx-wireless-mic-bridge
+docker compose up -d ledfx ledfx-wireless-mic-bridge
 ```
 
 ### 4. LedFx audio settings

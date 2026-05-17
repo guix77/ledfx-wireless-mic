@@ -59,7 +59,7 @@ No sequence numbers or headers needed.
 
 ---
 
-## ESPHome external component `i2s_mic_stream_sensor`
+## ESPHome external component `ledfx_wireless_mic`
 
 ESPHome's native `microphone: platform: i2s_audio` is **broken** on ESP32
 DevKit + esp-idf in 2025 (`on_data` callback never fires — confirmed open bug).
@@ -69,10 +69,10 @@ The solution is a custom external component calling the esp-idf I2S API directly
 
 ```
 esphome/components/
-└── i2s_mic_stream_sensor/
+└── ledfx_wireless_mic/
     ├── __init__.py        # ESPHome config schema + code generation
-    ├── i2s_mic_stream_sensor.h   # C++ class declaration
-    └── i2s_mic_stream_sensor.cpp # Implementation
+    ├── ledfx_wireless_mic.h   # C++ class declaration
+    └── ledfx_wireless_mic.cpp # Implementation
 ```
 
 ---
@@ -85,11 +85,11 @@ import esphome.config_validation as cv
 from esphome.const import CONF_ID
 from esphome.components.esp32 import include_builtin_idf_component
 
-i2s_mic_stream_sensor_ns = cg.esphome_ns.namespace("i2s_mic_stream_sensor")
-I2SMicStreamSensor = i2s_mic_stream_sensor_ns.class_("I2SMicStreamSensor", cg.Component)
+ledfx_wireless_mic_ns = cg.esphome_ns.namespace("ledfx_wireless_mic")
+LedFxWirelessMic = ledfx_wireless_mic_ns.class_("LedFxWirelessMic", cg.Component)
 
 CONFIG_SCHEMA = cv.Schema({
-    cv.GenerateID(): cv.declare_id(I2SMicStreamSensor),
+    cv.GenerateID(): cv.declare_id(LedFxWirelessMic),
     cv.Required("sck_pin"):                          cv.positive_int,
     cv.Required("ws_pin"):                           cv.positive_int,
     cv.Required("sd_pin"):                           cv.positive_int,
@@ -114,7 +114,7 @@ async def to_code(config):
 
 ---
 
-### `i2s_mic_stream_sensor.h`
+### `ledfx_wireless_mic.h`
 
 ```cpp
 #pragma once
@@ -124,9 +124,9 @@ async def to_code(config):
 #include "esphome/core/component.h"
 
 namespace esphome {
-namespace i2s_mic_stream_sensor {
+namespace ledfx_wireless_mic {
 
-class I2SMicStreamSensor : public Component {
+class LedFxWirelessMic : public Component {
  public:
   void set_pins(int sck, int ws, int sd) { sck_ = sck; ws_ = ws; sd_ = sd; }
   void set_target(const std::string& ip, uint16_t port) { ip_ = ip; port_ = port; }
@@ -154,16 +154,16 @@ class I2SMicStreamSensor : public Component {
   i2s_chan_handle_t rx_handle_{nullptr};
 };
 
-}  // namespace i2s_mic_stream_sensor
+}  // namespace ledfx_wireless_mic
 }  // namespace esphome
 ```
 
 ---
 
-### `i2s_mic_stream_sensor.cpp`
+### `ledfx_wireless_mic.cpp`
 
 ```cpp
-#include "i2s_mic_stream_sensor.h"
+#include "ledfx_wireless_mic.h"
 
 #include <driver/i2s_std.h>
 #include <driver/i2s_types.h>
@@ -173,12 +173,12 @@ class I2SMicStreamSensor : public Component {
 #include "esphome/components/network/util.h"
 #include "esphome/core/log.h"
 
-static const char* TAG = "i2s_mic_stream_sensor";
+static const char* TAG = "ledfx_wireless_mic";
 
 namespace esphome {
-namespace i2s_mic_stream_sensor {
+namespace ledfx_wireless_mic {
 
-void I2SMicStreamSensor::setup() {
+void LedFxWirelessMic::setup() {
   // Use I2S_NUM_AUTO — lets esp-idf pick a free port.
   // I2S_NUM_0 may already be claimed by another component.
   i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER);
@@ -227,12 +227,12 @@ void I2SMicStreamSensor::setup() {
   // setup() runs before Wi-Fi — lwIP not yet initialized → crash.
   // Socket creation is deferred to stream_task().
 
-  xTaskCreate(stream_task, "i2s_mic_stream_sensor", 8192, this, 5, nullptr);
+  xTaskCreate(stream_task, "ledfx_wireless_mic", 8192, this, 5, nullptr);
   ESP_LOGI(TAG, "Streaming audio to %s:%d at %u Hz", ip_.c_str(), port_, sample_rate_);
 }
 
-void I2SMicStreamSensor::stream_task(void* arg) {
-  auto* self = static_cast<I2SMicStreamSensor*>(arg);
+void LedFxWirelessMic::stream_task(void* arg) {
+  auto* self = static_cast<LedFxWirelessMic*>(arg);
 
   // Wait for Wi-Fi — socket() before Wi-Fi causes lwIP assert crash.
   // Do NOT call esp_task_wdt_add() here either — same issue.
@@ -271,7 +271,7 @@ void I2SMicStreamSensor::stream_task(void* arg) {
   }
 }
 
-}  // namespace i2s_mic_stream_sensor
+}  // namespace ledfx_wireless_mic
 }  // namespace esphome
 ```
 
@@ -315,7 +315,7 @@ external_components:
       type: local
       path: components
 
-i2s_mic_stream_sensor:
+ledfx_wireless_mic:
   sck_pin: 21
   ws_pin: 5
   sd_pin: 26
@@ -335,7 +335,7 @@ LedFx runs its own internal PulseAudio daemon (server mode). The PA socket is
 exposed at `/home/ledfx/.config/pulse/pulseaudio.socket` inside the container,
 bind-mounted to `./ledfx/volumes/pulse` on the host.
 
-`ledfx-audio-bridge` receives UDP from the ESP32 and writes it into the PA
+`ledfx-wireless-mic-bridge` receives UDP from the ESP32 and writes it into the PA
 socket using `socat | pacat`.
 
 **Why not ffmpeg?** `linuxserver/ffmpeg` is not compiled with
@@ -355,13 +355,13 @@ docker/
 │   └── volumes/
 │       ├── pulse/          # PA socket — MUST be owned by 1000:1000
 │       └── ledfx-config/
-├── ledfx-audio-bridge/
+├── ledfx-wireless-mic-bridge/
 │   └── images/
 │       └── Dockerfile
 └── docker-compose.yml
 ```
 
-### `docker/ledfx-audio-bridge/images/Dockerfile`
+### `docker/ledfx-wireless-mic-bridge/images/Dockerfile`
 
 ```dockerfile
 FROM alpine:latest
@@ -383,10 +383,10 @@ services:
       - ./ledfx/volumes/pulse:/home/ledfx/.config/pulse
       - ./ledfx/volumes/ledfx-config:/home/ledfx/ledfx-config
 
-  ledfx-audio-bridge:
+  ledfx-wireless-mic-bridge:
     build:
-      context: ./ledfx-audio-bridge/images
-    container_name: ledfx-audio-bridge
+      context: ./ledfx-wireless-mic-bridge/images
+    container_name: ledfx-wireless-mic-bridge
     restart: unless-stopped
     network_mode: host
     volumes:
@@ -409,8 +409,8 @@ arbitrary sleep needed.
 ```bash
 sudo chown -R 1000:1000 ./docker/ledfx/volumes/pulse/
 cd docker
-docker compose build ledfx-audio-bridge
-docker compose up -d ledfx ledfx-audio-bridge
+docker compose build ledfx-wireless-mic-bridge
+docker compose up -d ledfx ledfx-wireless-mic-bridge
 ```
 
 ### LedFx audio device

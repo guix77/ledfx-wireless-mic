@@ -72,7 +72,7 @@ binary_sensor:
     id: sound_detected
     name: "Sound detected"
 
-i2s_mic_stream_sensor:
+ledfx_wireless_mic:
   sck_pin: 21
   ws_pin: 5
   sd_pin: 26

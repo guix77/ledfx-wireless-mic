@@ -1,4 +1,4 @@
-#include "i2s_mic_stream_sensor.h"
+#include "ledfx_wireless_mic.h"
 
 #include <cmath>
 #include <driver/i2s_std.h>
@@ -9,12 +9,12 @@
 #include "esphome/core/log.h"
 #include "esphome/components/network/util.h"
 
-static const char* TAG = "i2s_mic_stream_sensor";
+static const char* TAG = "ledfx_wireless_mic";
 
 namespace esphome {
-namespace i2s_mic_stream_sensor {
+namespace ledfx_wireless_mic {
 
-void I2SMicStreamSensor::setup() {
+void LedFxWirelessMic::setup() {
   i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER);
   chan_cfg.dma_desc_num  = 8;
   chan_cfg.dma_frame_num = 256;
@@ -65,11 +65,11 @@ void I2SMicStreamSensor::setup() {
   // setup() runs before Wi-Fi — lwIP not yet initialized → crash.
   // Socket creation is deferred to stream_task().
 
-  xTaskCreate(stream_task, "i2s_mic_stream_sensor", 8192, this, 5, nullptr);
+  xTaskCreate(stream_task, "ledfx_wireless_mic", 8192, this, 5, nullptr);
   ESP_LOGI(TAG, "Streaming audio to %s:%d at %u Hz", ip_.c_str(), port_, sample_rate_);
 }
 
-void I2SMicStreamSensor::loop() {
+void LedFxWirelessMic::loop() {
   if (sound_sensor_ == nullptr)
     return;
   int8_t s = pending_state_.exchange(-1);
@@ -77,8 +77,8 @@ void I2SMicStreamSensor::loop() {
     sound_sensor_->publish_state(s == 1);
 }
 
-void I2SMicStreamSensor::stream_task(void* arg) {
-  auto* self = static_cast<I2SMicStreamSensor*>(arg);
+void LedFxWirelessMic::stream_task(void* arg) {
+  auto* self = static_cast<LedFxWirelessMic*>(arg);
   auto rx_handle = static_cast<i2s_chan_handle_t>(self->rx_handle_);
 
   // Wait for Wi-Fi — socket() before Wi-Fi causes lwIP assert crash.
@@ -164,5 +164,5 @@ void I2SMicStreamSensor::stream_task(void* arg) {
   }
 }
 
-}  // namespace i2s_mic_stream_sensor
+}  // namespace ledfx_wireless_mic
 }  // namespace esphome

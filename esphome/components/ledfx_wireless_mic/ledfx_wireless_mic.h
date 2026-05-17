@@ -8,9 +8,9 @@
 #include "esphome/components/binary_sensor/binary_sensor.h"
 
 namespace esphome {
-namespace i2s_mic_stream_sensor {
+namespace ledfx_wireless_mic {
 
-class I2SMicStreamSensor : public Component {
+class LedFxWirelessMic : public Component {
  public:
   void set_pins(int sck, int ws, int sd) { sck_ = sck; ws_ = ws; sd_ = sd; }
   void set_target(const std::string& ip, uint16_t port) { ip_ = ip; port_ = port; }
@@ -47,5 +47,5 @@ class I2SMicStreamSensor : public Component {
   std::atomic<int8_t> pending_state_{-1};
 };
 
-}  // namespace i2s_mic_stream_sensor
+}  // namespace ledfx_wireless_mic
 }  // namespace esphome
