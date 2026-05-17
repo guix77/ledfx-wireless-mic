@@ -14,9 +14,6 @@ namespace esphome {
 namespace i2s_udp {
 
 void I2SUdpStream::setup() {
-  ESP_LOGE(TAG, "### SETUP START ###");
-  ESP_LOGI(TAG, "setup() called — all init disabled for test");
-
   i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER);
   chan_cfg.dma_desc_num  = 8;
   chan_cfg.dma_frame_num = 256;
@@ -28,7 +25,6 @@ void I2SUdpStream::setup() {
     return;
   }
   rx_handle_ = rx_handle;
-  ESP_LOGI(TAG, "i2s_new_channel OK");
 
   i2s_std_config_t std_cfg = {
     .clk_cfg  = I2S_STD_CLK_DEFAULT_CONFIG(sample_rate_),
@@ -51,7 +47,6 @@ void I2SUdpStream::setup() {
     this->mark_failed();
     return;
   }
-  ESP_LOGI(TAG, "i2s_channel_init_std_mode OK");
 
   err = i2s_channel_enable(rx_handle_);
   if (err != ESP_OK) {
@@ -59,26 +54,29 @@ void I2SUdpStream::setup() {
     this->mark_failed();
     return;
   }
-  ESP_LOGI(TAG, "i2s_channel_enable OK");
+
+  // CRITICAL: do NOT create the UDP socket here.
+  // setup() runs before Wi-Fi — lwIP not yet initialized → crash.
+  // Socket creation is deferred to stream_task().
 
   xTaskCreate(stream_task, "i2s_udp", 8192, this, 5, nullptr);
-  ESP_LOGE(TAG, "### STREAMING STARTED ###");
+  ESP_LOGI(TAG, "Streaming audio to %s:%d at %u Hz", ip_.c_str(), port_, sample_rate_);
 }
 
 void I2SUdpStream::stream_task(void* arg) {
   auto* self = static_cast<I2SUdpStream*>(arg);
   auto rx_handle = static_cast<i2s_chan_handle_t>(self->rx_handle_);
 
-  // Wait for Wi-Fi to be connected before creating socket
+  // Wait for Wi-Fi — socket() before Wi-Fi causes lwIP assert crash.
+  // Do NOT call esp_task_wdt_add() here either — same issue.
   while (!esphome::network::is_connected()) {
     vTaskDelay(pdMS_TO_TICKS(500));
   }
-  // Extra delay to let lwIP finish initializing
   vTaskDelay(pdMS_TO_TICKS(1000));
 
   int sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
   if (sock < 0) {
-    ESP_LOGE("i2s_udp", "socket() failed");
+    ESP_LOGE(TAG, "socket() failed");
     vTaskDelete(nullptr);
     return;
   }
@@ -90,6 +88,8 @@ void I2SUdpStream::stream_task(void* arg) {
 
   int32_t* buf = static_cast<int32_t*>(malloc(self->buffer_size_));
 
+  ESP_LOGI(TAG, "UDP stream task running");
+
   for (;;) {
     size_t bytes_read = 0;
     esp_err_t err = i2s_channel_read(rx_handle, buf, self->buffer_size_,
@@ -99,7 +99,6 @@ void I2SUdpStream::stream_task(void* arg) {
       sendto(sock, buf, bytes_read, 0,
              (struct sockaddr*) &dest_addr, sizeof(dest_addr));
     }
-    // ESP_ERR_TIMEOUT is normal during startup — just continue
   }
 }
 

@@ -18,6 +18,8 @@ CONFIG_SCHEMA = cv.Schema({
 }).extend(cv.COMPONENT_SCHEMA)
 
 async def to_code(config):
+    # CRITICAL: esp_driver_i2s is excluded by default in ESPHome esp-idf builds.
+    # Without this, the linker fails with "undefined reference to i2s_new_channel".
     include_builtin_idf_component("esp_driver_i2s")
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
