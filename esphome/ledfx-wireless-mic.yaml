@@ -2,8 +2,8 @@ substitutions:
   ledfx_ip: "192.168.1.XX"
 
 esphome:
-  name: esphome-ledfx-microphone
-  friendly_name: LedFx microphone
+  name: ledfx-wireless-mic
+  friendly_name: LedFx wireless mic
 
 esp32:
   board: esp32dev
@@ -36,7 +36,8 @@ external_components:
 number:
   - platform: template
     id: sound_threshold
-    name: "Sound threshold"
+    name: "Threshold"
+    icon: "mdi:tune"
     unit_of_measurement: dB
     min_value: -80
     max_value: 0
@@ -47,7 +48,8 @@ number:
 
   - platform: template
     id: sound_on_delay
-    name: "Sound ON delay"
+    name: "ON delay"
+    icon: "mdi:timer-play"
     unit_of_measurement: s
     min_value: 0
     max_value: 10
@@ -58,7 +60,8 @@ number:
 
   - platform: template
     id: sound_off_delay
-    name: "Sound OFF delay"
+    name: "OFF delay"
+    icon: "mdi:timer-stop"
     unit_of_measurement: s
     min_value: 0
     max_value: 30
@@ -71,6 +74,8 @@ binary_sensor:
   - platform: template
     id: sound_detected
     name: "Sound detected"
+    icon: "mdi:microphone"
+    device_class: sound
 
 ledfx_wireless_mic:
   sck_pin: 21

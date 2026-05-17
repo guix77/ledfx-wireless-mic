@@ -1,26 +1,25 @@
-# esphome-ledfx-microphone
+# ledfx-wireless-mic
 
 Stream live audio from an **INMP441 microphone** on an **ESP32** to **LedFx**
-running in Docker, using ESPHome as the firmware framework.
+running in Docker with the official image.
 
 ```
 INMP441 → I2S → ESP32 → UDP → socat → pacat → PulseAudio → LedFx FFT → LEDs
 ```
 
+As a bonus, you get a configurable sound detector for Home Assistant.
+
+![ledfx-wireless-mic](docs/images/closed.jpeg)
+
 ---
 
 ## Why this exists
 
-Despite the incredible progress in open-source audio/LED ecosystems — Music
-Assistant, Snapcast, LedFx and others — hardware remains the simplest, most
-reliable and most **versatile** solution. A $3 ESP32 and a $2 INMP441 wired
-together give you a wireless microphone that works with any network setup, any
-server, any Docker configuration, without drivers or OS audio subsystem
-headaches.
+Despite the incredible progress in LedFx + Sendspin, hardware remains the simplest, most
+reliable and most versatile solution. Here, a $3 ESP32 and a $2 INMP441 wired
+together give you an entirely independent wireless microphone for LedFx.
 
-This repo provides the missing piece: a working ESPHome component to stream
-I2S audio over UDP, since the native ESPHome microphone component is currently
-broken on ESP32 with esp-idf.
+The native ESPHome microphone component appears to be broken on our setup on ESP32 with esp-idf. Here, we are using a custom component that runs in parallel on core 1, directly on FreeRTOS. The streaming runs entirely outside the ESPHome event loop — effectively an esp-idf firmware using ESPHome for Wi-Fi, OTA and HA integration.
 
 ---
 
@@ -41,16 +40,13 @@ broken on ESP32 with esp-idf.
 | SD      | GPIO26 | DIN |
 
 > GPIO5 is a strapping pin — it works fine for I2S but ESPHome will print a
-> warning at boot.
+> warning at boot. You could probably use GPIO25 instead (untested).
 
----
+### 3D printed case
 
-## Requirements
+With my MH ET LIVE ESP32DevKIT this [case](https://www.printables.com/model/1145922-esp32-enclosure-with-inmp441-mounting-for-wled-set) works perfectly.
 
-- ESPHome (tested with 2026.4.x)
-- esp-idf framework (not Arduino)
-- Docker + Docker Compose on the receiving server
-- LedFx (`ghcr.io/ledfx/ledfx:latest`)
+![Inside the case](docs/images/hardware.jpeg)
 
 ---
 
@@ -76,52 +72,7 @@ docker/
 
 ## ESP32 setup
 
-### 1. Clone or copy `esphome/components/` next to your ESPHome YAML
-
-### 2. ESPHome YAML
-
-```yaml
-substitutions:
-  ledfx_ip: "192.168.1.XX"   # IP of your LedFx server
-
-esphome:
-  name: esphome-microphone
-  friendly_name: LedFx microphone
-
-esp32:
-  board: esp32dev
-  framework:
-    type: esp-idf
-
-logger:
-  level: INFO
-
-api:
-  encryption:
-    key: !secret api_encryption_key
-
-ota:
-  - platform: esphome
-    password: !secret ota_password
-
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
-
-external_components:
-  - source:
-      type: local
-      path: components
-
-ledfx_wireless_mic:
-  sck_pin: 21
-  ws_pin: 5
-  sd_pin: 26
-  target_ip: ${ledfx_ip}
-  target_port: 12345
-  sample_rate: 48000
-  buffer_size: 1024
-```
+Copy [ledfx_wireless_mic](/esphome/components/ledfx_wireless_mic) into your ESPHome components/ folder, then create a new device using [ledfx-wireless-mic.yaml](/esphome/ledfx-wireless-mic.yaml).
 
 ---
 
@@ -132,10 +83,6 @@ LedFx runs its own internal PulseAudio daemon and exposes the socket at
 container receives UDP from the ESP32 and pipes it into that socket using
 `socat | pacat`.
 
-> **Why not ffmpeg?** `linuxserver/ffmpeg` is not compiled with
-> `--enable-libpulse` and cannot output to PulseAudio. `pacat` from
-> `pulseaudio-utils` is the correct tool here.
-
 ### 1. Create the pulse directory with correct ownership
 
 ```bash
@@ -143,44 +90,7 @@ mkdir -p ./docker/ledfx/volumes/pulse
 sudo chown -R 1000:1000 ./docker/ledfx/volumes/pulse
 ```
 
-### 2. `docker-compose.yml`
-
-```yaml
-services:
-
-  ledfx:
-    container_name: ledfx
-    image: ghcr.io/ledfx/ledfx:latest
-    ports:
-      - 8888:8888
-    restart: unless-stopped
-    volumes:
-      - ./ledfx/volumes/pulse:/home/ledfx/.config/pulse
-      - ./ledfx/volumes/ledfx-config:/home/ledfx/ledfx-config
-
-  ledfx-wireless-mic-bridge:
-    build:
-      context: ./ledfx-wireless-mic-bridge/images
-    container_name: ledfx-wireless-mic-bridge
-    restart: unless-stopped
-    network_mode: host
-    volumes:
-      - ./ledfx/volumes/pulse:/run/pulse
-    environment:
-      - PULSE_SERVER=unix:/run/pulse/pulseaudio.socket
-    command:
-      - sh
-      - -c
-      - "until [ -S /run/pulse/pulseaudio.socket ]; do sleep 1; done && socat UDP-LISTEN:12345,fork STDOUT | pacat --format=s32le --rate=48000 --channels=1 --latency-msec=50"
-    healthcheck:
-      test: ["CMD-SHELL", "pgrep socat > /dev/null && pgrep pacat > /dev/null"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-    depends_on:
-      - ledfx
-```
+### 2. [`docker/docker-compose.yml`](docker/docker-compose.yml)
 
 ### 3. Build and start
 
@@ -194,13 +104,13 @@ docker compose up -d ledfx ledfx-wireless-mic-bridge
 
 In LedFx → Settings → Audio:
 - **Audio device**: `pulse`
-- **MIN VOLUME**: `0.25` (suppresses INMP441 background noise)
+- **MIN VOLUME**: `0.25` (suppresses INMP441 background noise ; you'll probably have to find the best value for you)
 
 ---
 
-## Verification
+## Troubleshooting
 
-**Check UDP packets are arriving:**
+**Check UDP packets are arriving (the ledfx-wireless-mic-bridge needs to be down to check this):**
 ```bash
 nc -u -l -p 12345 | xxd | head -5
 ```
@@ -222,14 +132,6 @@ docker exec -it ledfx pactl list short sink-inputs
 | PulseAudio internal | `s16le` stereo 44100 Hz |
 
 PulseAudio handles resampling and channel conversion automatically.
-
----
-
-## Known limitations
-
-- GPIO5 (WS pin) is a strapping pin — produces a harmless boot warning
-- UDP is fire-and-forget: packet loss during Wi-Fi congestion = brief silence,
-  invisible on LED effects
 
 ---
 

@@ -279,51 +279,7 @@ void LedFxWirelessMic::stream_task(void* arg) {
 
 ## ESPHome YAML
 
-```yaml
-substitutions:
-  ledfx_ip: "192.168.1.XX"
-
-esphome:
-  name: esphome-ledfx-microphone
-  friendly_name: LedFx microphone
-
-esp32:
-  board: esp32dev
-  framework:
-    type: esp-idf
-    advanced:
-      minimum_chip_revision: "3.0"  # suppresses warning on rev3 chips
-      sram1_as_iram: true            # +40KB IRAM if bootloader supports it
-
-logger:
-  level: INFO
-
-api:
-  encryption:
-    key: !secret api_encryption_key
-
-ota:
-  - platform: esphome
-    password: !secret ota_password
-
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
-
-external_components:
-  - source:
-      type: local
-      path: components
-
-ledfx_wireless_mic:
-  sck_pin: 21
-  ws_pin: 5
-  sd_pin: 26
-  target_ip: ${ledfx_ip}
-  target_port: 12345
-  sample_rate: 48000
-  buffer_size: 1024
-```
+See [`esphome/ledfx-wireless-mic.yaml`](esphome/ledfx-wireless-mic.yaml).
 
 ---
 
@@ -370,39 +326,10 @@ RUN apk add --no-cache pulseaudio-utils socat
 
 ### `docker-compose.yml`
 
-```yaml
-services:
+See [`docker/docker-compose.yml`](docker/docker-compose.yml).
 
-  ledfx:
-    container_name: ledfx
-    image: ghcr.io/ledfx/ledfx:latest
-    ports:
-      - 8889:8888
-    restart: unless-stopped
-    volumes:
-      - ./ledfx/volumes/pulse:/home/ledfx/.config/pulse
-      - ./ledfx/volumes/ledfx-config:/home/ledfx/ledfx-config
-
-  ledfx-wireless-mic-bridge:
-    build:
-      context: ./ledfx-wireless-mic-bridge/images
-    container_name: ledfx-wireless-mic-bridge
-    restart: unless-stopped
-    network_mode: host
-    volumes:
-      - ./ledfx/volumes/pulse:/run/pulse
-    environment:
-      - PULSE_SERVER=unix:/run/pulse/pulseaudio.socket
-    command:
-      - sh
-      - -c
-      - "until [ -S /run/pulse/pulseaudio.socket ]; do sleep 1; done && socat UDP-LISTEN:12345,fork STDOUT | pacat --format=s32le --rate=48000 --channels=1 --latency-msec=50"
-    depends_on:
-      - ledfx
-```
-
-The `until` loop waits for the PA socket to exist before starting — no
-arbitrary sleep needed.
+The `until` loop in the bridge command waits for the PA socket to exist before
+starting — no arbitrary sleep needed.
 
 ### First-time setup
 
