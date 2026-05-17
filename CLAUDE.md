@@ -284,7 +284,7 @@ substitutions:
   ledfx_ip: "192.168.1.XX"
 
 esphome:
-  name: esphome-microphone
+  name: esphome-ledfx-microphone
   friendly_name: LedFx microphone
 
 esp32:
