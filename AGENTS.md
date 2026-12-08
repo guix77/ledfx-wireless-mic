@@ -1,4 +1,4 @@
-# CLAUDE.md — Wireless microphone for LedFx via ESP32
+# AGENTS.md — Wireless microphone for LedFx via ESP32
 
 ## Goal
 
