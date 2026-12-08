@@ -64,7 +64,8 @@ esphome/
 docker/
 ├── ledfx-wireless-mic-bridge/
 │   └── images/
-│       └── Dockerfile      # Alpine + pulseaudio-utils + socat
+│       ├── Dockerfile      # Alpine + Bash + pulseaudio-utils + socat
+│       └── bridge.sh       # Process supervision and bounded error logging
 └── docker-compose.yml
 ```
 
@@ -83,6 +84,29 @@ LedFx runs its own internal PulseAudio daemon and exposes the socket at
 container receives UDP from the ESP32 and pipes it into that socket using
 `socat | pacat`.
 
+The bridge entrypoint waits for a successful PulseAudio connection, then runs
+`socat -d0 UDP-LISTEN:12345,fork STDOUT` and `pacat` with a kernel FIFO between
+them. The PCM format and `--latency-msec=50` are unchanged. If either process
+exits, it records the process and exit status, stops both process groups
+(including socat's forked workers), waits three seconds, and exits with an
+error. Docker's `restart: unless-stopped` policy then restarts the container.
+During a PulseAudio outage it retries quietly every two seconds, with a
+five-second timeout on each connection attempt.
+
+The healthcheck reports process presence; an `unhealthy` status alone does not
+restart a Docker Compose container. The entrypoint handles process exits, not
+stalled audio when all processes remain alive. `init: true` reaps orphaned
+workers and forwards stop signals.
+
+Normal packet reception produces no logs: socat uses `-d0` and pacat is not
+verbose. Before sending stderr to Docker, each tool's error output is capped
+at five lines per 60-second window (1 KB per line), with rate-limit notices
+and suppression counts. Lifecycle events and child exit codes remain visible.
+This also bounds error storms during failures. As a secondary safety net, the
+bridge explicitly uses Docker's `local` logging driver with three files of
+2 MB each, rather than inheriting the host logging driver. No PCM dumps are
+enabled.
+
 ### 1. Create the pulse directory with correct ownership
 
 ```bash
@@ -100,6 +124,20 @@ docker compose build ledfx-wireless-mic-bridge
 docker compose up -d ledfx ledfx-wireless-mic-bridge
 ```
 
+When upgrading an existing deployment, copy both `Dockerfile` and `bridge.sh`
+from `docker/ledfx-wireless-mic-bridge/images/` into its build directory. Remove
+the bridge's old Compose `command:` override, add `init: true` and the `logging:`
+block from the example, and retain your existing LedFx healthcheck and
+`depends_on: ledfx: condition: service_healthy` if configured. Rebuild and
+recreate only the bridge (a restart alone does not apply the new image or log
+configuration):
+
+```bash
+docker compose config --quiet
+docker compose up -d --build --no-deps --force-recreate ledfx-wireless-mic-bridge
+docker logs --tail 30 ledfx-wireless-mic-bridge
+```
+
 ### 4. LedFx audio settings
 
 In LedFx → Settings → Audio:
@@ -109,6 +147,24 @@ In LedFx → Settings → Audio:
 ---
 
 ## Troubleshooting
+
+**Check bridge lifecycle events and process exit codes:**
+```bash
+docker logs --timestamps --tail 100 ledfx-wireless-mic-bridge
+docker inspect --format 'restarts={{.RestartCount}} health={{.State.Health.Status}}' ledfx-wireless-mic-bridge
+```
+
+After deploying the new image, test automatic recovery by terminating `pacat`
+(this briefly interrupts audio):
+```bash
+docker exec ledfx-wireless-mic-bridge pkill -TERM -x pacat
+```
+The logs should record `pacat exited`, the restart counter should increase,
+and the PulseAudio sink input should reappear. The healthcheck can take another
+30 seconds to report healthy. The same test with `pkill -TERM -x socat` checks
+receiver recovery. An ESP32 outage should leave the bridge running and audio
+should resume when UDP returns. Test a LedFx restart separately when a longer
+audio interruption is acceptable.
 
 **Check UDP packets are arriving (the ledfx-wireless-mic-bridge needs to be down to check this):**
 ```bash
@@ -132,6 +188,24 @@ docker exec -it ledfx pactl list short sink-inputs
 | PulseAudio internal | `s16le` stereo 44100 Hz |
 
 PulseAudio handles resampling and channel conversion automatically.
+
+---
+
+## Bridge supervision tests
+
+With Python 3 and a local Docker daemon:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+The tests build the Alpine bridge image and replace the audio tools with
+deterministic stand-ins in temporary containers. They cover child failures,
+clean child exits, cleanup of forked workers, delayed PulseAudio availability,
+container shutdown and Docker restarts. They also send 10,000 UDP datagrams
+through the real socat binary to check normal/failure log volume, and inject
+50,000 error lines to verify limiting before Docker logging. They do not measure
+real audio latency or replace validation against LedFx on the target server.
 
 ---
 

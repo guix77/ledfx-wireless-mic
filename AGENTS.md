@@ -313,7 +313,8 @@ docker/
 │       └── ledfx-config/
 ├── ledfx-wireless-mic-bridge/
 │   └── images/
-│       └── Dockerfile
+│       ├── Dockerfile
+│       └── bridge.sh
 └── docker-compose.yml
 ```
 
@@ -321,15 +322,33 @@ docker/
 
 ```dockerfile
 FROM alpine:latest
-RUN apk add --no-cache pulseaudio-utils socat
+RUN apk add --no-cache bash pulseaudio-utils socat
+COPY bridge.sh /usr/local/bin/bridge
+ENTRYPOINT ["/bin/bash", "/usr/local/bin/bridge"]
 ```
 
 ### `docker-compose.yml`
 
 See [`docker/docker-compose.yml`](docker/docker-compose.yml).
 
-The `until` loop in the bridge command waits for the PA socket to exist before
-starting — no arbitrary sleep needed.
+The Bash entrypoint `docker/ledfx-wireless-mic-bridge/images/bridge.sh` waits
+for `timeout 5 pactl info` to succeed before starting the audio processes. It
+supervises socat and pacat separately using `wait -n -p` (requires Bash 5.1+),
+with a kernel FIFO between them. On either process exiting, it logs the status,
+terminates both process groups, and exits nonzero after a three-second backoff
+so Docker can restart the container. `init: true` reaps orphaned children.
+
+Preserve `UDP-LISTEN:12345,fork` and pacat's `--latency-msec=50`: removing fork
+previously increased latency on Nestor. Do not switch to UDP-RECV as part of a
+supervision fix without a separate latency comparison. Keep socat at `-d0`,
+retain error output, and limit each tool's stderr to five lines per 60-second
+window plus suppression notices before Docker logging. Bound Docker logs
+(`local`, `max-size: 2m`, `max-file: 3`) as a secondary safety net, not the primary
+volume control. A healthcheck alone does not trigger a Compose restart.
+
+Run `python3 -m unittest discover -s tests -v` with a local Docker daemon for
+the bridge's process-failure and shutdown tests. These use stand-in audio tools;
+real audio recovery and latency must also be validated on Nestor by the user.
 
 ### First-time setup
 
